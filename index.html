@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>翠谷市集 Meadow Village</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      overflow: hidden;
+      background: #0b0e12;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      color: #f8f4e8;
+    }
+
+    /* 左上角：金幣、飽足度與狀態 */
+    #hud-top-left {
+      position: fixed; top: 16px; left: 16px; z-index: 10;
+      background: rgba(20, 24, 28, 0.68);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 245, 220, 0.18);
+      border-radius: 12px;
+      padding: 12px 16px;
+      min-width: 210px;
+    }
+    #gold-val { font-size: 18px; font-weight: 700; color: #ffd966; margin-bottom: 8px; }
+    #hunger-label { font-size: 12px; opacity: 0.9; margin-bottom: 4px; display: flex; justify-content: space-between; }
+    .bar-bg { width: 100%; height: 8px; background: rgba(255,255,255,0.14); border-radius: 99px; overflow: hidden; }
+    #hunger-fill { width: 100%; height: 100%; background: linear-gradient(90deg, #e09a3f, #8ed966); transition: width 0.2s; }
+    #rest-label { font-size: 12px; color: #cbe8b8; margin-top: 8px; }
+
+    /* 右上角：環境與視角控制按鈕 */
+    #hud-top-right {
+      position: fixed; top: 16px; right: 16px; z-index: 10;
+      display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 440px;
+    }
+    .hud-btn {
+      background: rgba(20, 24, 28, 0.68);
+      backdrop-filter: blur(8px);
+      color: #f8f4e8;
+      border: 1px solid rgba(255, 245, 220, 0.2);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .hud-btn:hover { background: rgba(45, 52, 60, 0.85); }
+    .hud-btn.active { border-color: #8ed966; color: #c7f2ae; }
+
+    /* 準心（第一人稱用） */
+    #crosshair {
+      display: none;
+      position: fixed; top: 50%; left: 50%;
+      width: 8px; height: 8px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 6px rgba(0, 0, 0, 0.6);
+      pointer-events: none; z-index: 10;
+    }
+
+    /* 下方互動提示與彈出訊息 */
+    #interact-prompt {
+      position: fixed; bottom: 84px; left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      background: rgba(20, 24, 28, 0.82);
+      border: 1px solid rgba(255, 225, 160, 0.45);
+      padding: 10px 18px; border-radius: 999px;
+      font-size: 14px; letter-spacing: 0.04em;
+      opacity: 0; pointer-events: none; transition: all 0.2s; z-index: 12;
+    }
+    #interact-prompt.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    #toast {
+      position: fixed; top: 76px; left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      background: rgba(24, 30, 34, 0.88);
+      border: 1px solid rgba(255, 240, 200, 0.28);
+      padding: 10px 18px; border-radius: 10px;
+      font-size: 14px;
+      opacity: 0; pointer-events: none; transition: all 0.25s; z-index: 25;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* 商店與住家選單視窗 */
+    #shop-modal {
+      position: fixed; inset: 0; z-index: 20;
+      background: rgba(10, 14, 18, 0.55);
+      backdrop-filter: blur(4px);
+      display: none; justify-content: center; align-items: center;
+    }
+    #shop-modal.open { display: flex; }
+    .shop-card {
+      width: min(440px, 92vw);
+      background: rgba(28, 30, 32, 0.96);
+      border: 1px solid rgba(255, 232, 185, 0.28);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    }
+    .shop-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px; padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    #shop-title { font-size: 18px; font-weight: 700; color: #ffe3a3; }
+    #shop-close {
+      background: transparent; color: #ccc; border: none; font-size: 20px; cursor: pointer; padding: 0 6px;
+    }
+    #shop-list { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow-y: auto; }
+    .shop-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 10px 12px; border-radius: 10px;
+    }
+    .shop-item-name { font-size: 15px; font-weight: 600; }
+    .shop-item-desc { font-size: 12px; opacity: 0.72; margin-top: 2px; }
+    .buy-btn {
+      background: #d99b38; color: #1a140a; border: none; border-radius: 8px;
+      padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .buy-btn:hover { background: #edb251; }
+
+    /* 進入畫面覆蓋層 */
+    #lock-overlay {
+      position: fixed; inset: 0; z-index: 15;
+      background: rgba(12, 16, 20, 0.52);
+      display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px;
+      cursor: pointer; transition: opacity 0.25s;
+    }
+    #lock-overlay h1 { font-size: 28px; letter-spacing: 0.12em; color: #fff3d6; }
+    #lock-overlay p { font-size: 14px; opacity: 0.85; }
+
+    /* 睡覺過場黑幕 */
+    #sleep-overlay {
+      position: fixed; inset: 0;
+      background: #0b0e12;
+      color: #f6eedb;
+      display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px;
+      font-size: 22px; letter-spacing: 0.14em;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.65s ease;
+      z-index: 30;
+    }
+    #sleep-overlay.active { opacity: 1; pointer-events: auto; }
+    #sleep-overlay small { font-size: 13px; letter-spacing: 0.06em; opacity: 0.72; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="hud-top-left">
+    <div id="gold-val">120 G (+1/s)</div>
+    <div id="hunger-label">飽足度 100%</div>
+    <div class="bar-bg"><div id="hunger-fill"></div></div>
+    <div id="rest-label">旅途中</div>
+  </div>
+
+  <div id="hud-top-right">
+    <button id="btn-time" class="hud-btn">晴朗白天 (T)</button>
+    <button id="btn-season" class="hud-btn">春 (Y)</button>
+    <button id="btn-weather" class="hud-btn">晴 (U)</button>
+    <button id="btn-auto" class="hud-btn active">自動輪替：開</button>
+    <button id="btn-cam" class="hud-btn">第三人稱 (V)</button>
+    <button id="btn-audio" class="hud-btn">音效：開 (M)</button>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="interact-prompt"></div>
+  <div id="toast"></div>
+
+  <div id="shop-modal">
+    <div class="shop-card">
+      <div class="shop-header">
+        <div id="shop-title">市集攤位</div>
+        <button id="shop-close">✕</button>
+      </div>
+      <div id="shop-list"></div>
+    </div>
+  </div>
+
+  <div id="sleep-overlay">
+    <div id="sleep-text">正在家中熟睡...</div>
+    <small>微風輕拂屋簷，飽足度與體力正在恢復</small>
+  </div>
+
+  <div id="lock-overlay">
+    <h1>翠谷市集</h1>
+    <p>點擊畫面開始漫遊 ｜ WASD 移動 · Shift 衝刺 · Space 跳躍 · E 互動 · R 休息 · V 視角</p>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
